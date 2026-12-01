@@ -75,3 +75,45 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 重编号勘正与入库核验（遗物登记）
+
+针对历史撞号（如两张旧卡共用 `Q07`，分别是铜镜与残片）提供持久化勘正能力，
+核心规则：
+
+- **稳定器物身份**：每件遗物在登记时取得 `器物身份`（`ART-xxxx`），勘正只改业务编号，身份永不变；
+  陶器类型稿必须凭器物身份认领器物实例，铜镜的定类结论不会因同号流到残片。
+- **编号唯一性**：普通登记的新编号只能对应一件可流通遗物；同号旧卡通过 `legacy` 通道补录并保留撞号事实。
+- **勘正沿革持久化**：重编号记录与改正前确切快照（含出土层位）写入独立 `ledger` 表，
+  卡片同时保留 `重编号沿革`，不会被后续登记覆盖或丢弃。
+- **搁置而非覆盖**：勘正未决期间的登记、入库核验、类型复核统一落成「搁置申请」留痕，
+  绝不静默用最近登记覆盖旧依据；勘正办结或撤销后自动放行，可凭原稿/原申请重试。
+- **入库核验**：凭器物编号须唯一解析；凭器物身份随时可验独立实体，不被同号卡住；
+  核验通过签发入库凭据，已入库不重复签发。
+
+### 专用接口（前缀 `/api/artifact_register`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/corrections` | 发起重编号勘正（旧号冻结、改正前记录留痕） |
+| GET | `/corrections` | 回查全部勘正沿革 |
+| POST | `/corrections/{id}/complete` | 办结勘正，类型稿按身份跟随、搁置申请放行 |
+| POST | `/corrections/{id}/cancel` | 撤销勘正，解除冻结且旧依据原样保留 |
+| GET | `/{entry_id}/correction-history` | 按卡片回查单件遗物完整沿革 |
+| POST | `/intake-verifications` | 入库核验（按编号或器物身份），签发凭据 |
+| GET | `/holds` | 查看搁置申请台账 |
+| POST | `/holds/{id}/retry` | 勘正办结后重试搁置申请 |
+
+领域冲突与搁置返回 HTTP 409，`detail` 为可读原因；搁置申请已先行持久留痕。
+
+### 验收脚本（`backend/scripts/`）
+
+```bash
+# 领域服务场景：两件旧 Q07、镜改号、原稿重试、新旧号核验、凭据统计
+WORKBENCH_DB=runtime/scenario.sqlite3 .venv/bin/python -I scripts/scenario_q07.py
+# 边界与安全：撞号认领、撤销重办、未知实体、历史旧卡补录
+WORKBENCH_DB=runtime/edge.sqlite3 .venv/bin/python -I scripts/edge_cases.py
+# 真实 HTTP 端到端（先在 8015 端口起服务）
+.venv/bin/python -I scripts/http_scenario_q07.py
+```
+

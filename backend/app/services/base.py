@@ -45,8 +45,16 @@ class BaseModuleService:
         return store.find(self.MODULE, entry_id)
 
     def create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+        # 领域异常在 store.edit 块内捕获、块外重抛：保证事务上下文能识别领域异常，
+        # 异常前写入的搁置/勘正台账会被保留，而不是被当成未知错误整体回滚。
+        error: Exception | None = None
         with store.edit(self.MODULE):
-            return self._create_entry(values)
+            try:
+                return self._create_entry(values)
+            except Exception as exc:  # noqa: BLE001 - 块外按原类型重抛
+                error = exc
+        assert error is not None
+        raise error
 
     def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
         missing = [
@@ -65,8 +73,14 @@ class BaseModuleService:
         return entry, []
 
     def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+        error: Exception | None = None
         with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+            try:
+                return self._run_action(entry_id, action)
+            except Exception as exc:  # noqa: BLE001 - 块外按原类型重抛
+                error = exc
+        assert error is not None
+        raise error
 
     def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)

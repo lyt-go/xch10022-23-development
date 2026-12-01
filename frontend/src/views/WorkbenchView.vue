@@ -40,14 +40,14 @@
     <div class="table-scroll"><table class="data-table">
       <thead>
         <tr>
-          <th v-for="column in meta.fields" :key="column">{{ column }}</th>
+          <th v-for="column in tableColumns" :key="column">{{ column }}</th>
           <th>当前状态</th>
           <th>可执行动作</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
-          <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
+          <td v-for="column in tableColumns" :key="column">{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
@@ -63,12 +63,14 @@
           </td>
         </tr>
         <tr v-if="!rows.length">
-          <td :colspan="meta.fields.length + 2" class="empty-state">
+          <td :colspan="tableColumns.length + 2" class="empty-state">
             暂无{{ meta.name }}数据，可先登记{{ meta.entity }}
           </td>
         </tr>
       </tbody>
     </table></div>
+
+    <CorrectionPanel v-if="meta.key === 'artifact_register'" />
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -76,6 +78,10 @@
         <label v-for="field in meta.fields" :key="field" class="create-field">
           <span>{{ field }}</span>
           <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
+        </label>
+        <label v-for="field in createExtraFields" :key="field" class="create-field">
+          <span>{{ field }}（选填，撞号时必填以认领实体）</span>
+          <input v-model="createValues[field]" :data-testid="`create-${field}`" />
         </label>
         <div class="page-actions">
           <button class="btn" type="button" @click="showCreate = false">取消</button>
@@ -103,10 +109,31 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/backend-service'
+import CorrectionPanel from '@/views/CorrectionPanel.vue'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
+
+// 重编号勘正相关模块需要额外展示稳定器物身份，便于按身份而非易变编号核验。
+const EXTRA_COLUMNS: Record<string, string[]> = {
+  artifact_register: ['器物身份', '编号冲突'],
+  ceramic_typology: ['关联器物身份'],
+}
+const tableColumns = computed(() => {
+  const extra = EXTRA_COLUMNS[meta.key] ?? []
+  // 器物身份放在编号列之后，便于对照。
+  const head = meta.fields.slice(0, 1)
+  const rest = meta.fields.slice(1)
+  return [...head, ...extra, ...rest]
+})
+
+// 登记表单里需要额外收集、但不在通用字段配置中的领域字段。
+const CREATE_EXTRA_FIELDS: Record<string, string[]> = {
+  ceramic_typology: ['关联器物身份'],
+  artifact_register: ['器物身份'],
+}
+const createExtraFields = CREATE_EXTRA_FIELDS[meta.key] ?? []
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
@@ -145,7 +172,9 @@ async function exportRows() {
 }
 
 function openCreate() {
-  createValues.value = Object.fromEntries(meta.fields.map((field) => [field, '']))
+  createValues.value = Object.fromEntries(
+    [...meta.fields, ...createExtraFields].map((field) => [field, '']),
+  )
   errorMessage.value = ''
   showCreate.value = true
 }

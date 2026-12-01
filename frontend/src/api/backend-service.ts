@@ -1,6 +1,14 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type {
+  ActionResult,
+  CorrectionRecord,
+  EntryRow,
+  HoldRecord,
+  IntakeResult,
+  OverviewResult,
+  PageResult,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -23,6 +31,13 @@ export async function listEntries(
   }
 }
 
+/** 统一解析动作/登记回执：成功返回业务体，409 等错误归一化为 ok:false 并取 detail。 */
+async function readActionResult(response: Response): Promise<ActionResult> {
+  const body = (await response.json()) as Partial<ActionResult> & { detail?: string }
+  if (response.ok) return body as ActionResult
+  return { ok: false, message: body.detail ?? `操作未完成（HTTP ${response.status}）` }
+}
+
 export async function createEntry(
   key: string,
   values: Record<string, string>,
@@ -31,7 +46,7 @@ export async function createEntry(
     method: 'POST',
     body: JSON.stringify({ values }),
   })
-  return await response.json()
+  return readActionResult(response)
 }
 
 export async function runAction(
@@ -43,7 +58,7 @@ export async function runAction(
     method: 'POST',
     body: JSON.stringify({ action }),
   })
-  return await response.json()
+  return readActionResult(response)
 }
 
 export async function downloadEntries(

@@ -29,3 +29,19 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class CorrectionPayload(BaseModel):
+    """重编号勘正请求：指定旧编号、要认领改正的器物身份、改用的新编号。"""
+    old_number: str
+    artifact_identity: str
+    new_number: str
+    reason: str | None = None
+    operator: str | None = None
+
+
+class IntakeVerifyPayload(BaseModel):
+    """入库核验请求：可凭器物编号或稳定器物身份发起，二者任选其一。"""
+    artifact_number: str | None = None
+    artifact_identity: str | None = None
+    operator: str | None = None
